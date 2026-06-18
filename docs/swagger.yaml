@@ -1,0 +1,330 @@
+basePath: /
+definitions:
+  gopherledger_internal_domain.Balance:
+    properties:
+      current:
+        format: float64
+        type: number
+      withdrawn:
+        format: float64
+        type: number
+    type: object
+  gopherledger_internal_domain.Order:
+    properties:
+      accrual:
+        format: float64
+        type: number
+      id:
+        format: int64
+        type: integer
+      number:
+        type: string
+      status:
+        type: string
+      uploadedAt:
+        type: string
+      userID:
+        format: int64
+        type: integer
+    type: object
+  gopherledger_internal_domain.Withdrawal:
+    properties:
+      id:
+        format: int64
+        type: integer
+      orderNumber:
+        type: string
+      processedAt:
+        type: string
+      sum:
+        format: float64
+        type: number
+      userID:
+        format: int64
+        type: integer
+    type: object
+  internal_handler.authRequest:
+    properties:
+      login:
+        type: string
+      password:
+        type: string
+    type: object
+  internal_handler.errorResponse:
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+    type: object
+  internal_handler.withdrawRequest:
+    properties:
+      order:
+        type: string
+      sum:
+        type: number
+    type: object
+host: localhost:8080
+info:
+  contact:
+    email: support@swagger.io
+    name: API Support
+    url: http://www.swagger.io/support
+  description: Сервис системы лояльности "Gopherledger".
+  termsOfService: http://swagger.io/terms/
+  title: Gopherledger API
+  version: "1.0"
+paths:
+  /api/stats/export:
+    post:
+      description: Собирает статистику системы и записывает её в файл stats.txt в
+        корне проекта. Требуется авторизация.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Успешно записано в файл
+        "401":
+          description: Доступ запрещен
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "500":
+          description: Не удалось собрать статистику или записать файл
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Экспорт статистики
+      tags:
+      - stats
+  /api/user/balance:
+    get:
+      description: Возвращает текущий баланс пользователя и общую сумму списанных
+        баллов
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Текущий баланс
+          schema:
+            $ref: '#/definitions/gopherledger_internal_domain.Balance'
+        "401":
+          description: Пользователь не авторизован
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Получение баланса
+      tags:
+      - balance
+  /api/user/balance/withdraw:
+    post:
+      consumes:
+      - application/json
+      description: Списывает баллы в счет указанного номера заказа. Требуется авторизация.
+      parameters:
+      - description: Параметры списания
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.withdrawRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Успешное списание
+        "401":
+          description: Пользователь не авторизован
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "402":
+          description: Недостаточно средств на балансе
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "422":
+          description: Неверный номер заказа
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "500":
+          description: Внутренняя ошибка сервера
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Списание баллов
+      tags:
+      - balance
+  /api/user/login:
+    post:
+      consumes:
+      - application/json
+      description: Аутентифицирует пользователя по логину и паролю и возвращает токен
+        доступа
+      parameters:
+      - description: Данные аутентификации
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.authRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Успешная авторизация, возвращает токен
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Некорректный JSON или пустые поля
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "401":
+          description: Неверный логин или пароль
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "500":
+          description: Внутренняя ошибка сервера
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      summary: Аутентификация пользователя
+      tags:
+      - auth
+  /api/user/orders:
+    get:
+      description: Возвращает все заказы текущего авторизованного пользователя
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Список заказов
+          schema:
+            items:
+              $ref: '#/definitions/gopherledger_internal_domain.Order'
+            type: array
+        "204":
+          description: Нет заказов
+        "401":
+          description: Пользователь не авторизован
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Получение списка заказов
+      tags:
+      - orders
+    post:
+      consumes:
+      - text/plain
+      description: Принимает номер заказа для расчета баллов лояльности. Требуется
+        авторизация.
+      parameters:
+      - description: Номер заказа (должен проходить алгоритм Луна)
+        in: body
+        name: orderNumber
+        required: true
+        schema:
+          type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Заказ уже загружен этим пользователем
+        "202":
+          description: Новый заказ принят в обработку
+          schema:
+            $ref: '#/definitions/gopherledger_internal_domain.Order'
+        "401":
+          description: Пользователь не авторизован
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "409":
+          description: Заказ принадлежит другому пользователю
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "422":
+          description: Неверный формат номера заказа
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "500":
+          description: Внутренняя ошибка сервера
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Создание заказа
+      tags:
+      - orders
+  /api/user/register:
+    post:
+      consumes:
+      - application/json
+      description: Регистрирует нового пользователя с логином и паролем и возвращает
+        токен доступа
+      parameters:
+      - description: Данные регистрации
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.authRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Успешная регистрация, возвращает токен
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Некорректный JSON или пустые поля
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "409":
+          description: Пользователь с таким логином уже существует
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "500":
+          description: Внутренняя ошибка сервера
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      summary: Регистрация пользователя
+      tags:
+      - auth
+  /api/user/withdrawals:
+    get:
+      description: Возвращает историю списаний пользователя. Требуется авторизация.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Список списаний
+          schema:
+            items:
+              $ref: '#/definitions/gopherledger_internal_domain.Withdrawal'
+            type: array
+        "204":
+          description: Списаний нет
+        "401":
+          description: Пользователь не авторизован
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "500":
+          description: Ошибка получения списаний
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Получение списаний
+      tags:
+      - balance
+securityDefinitions:
+  BearerAuth:
+    description: 'Токен авторизации в формате: Bearer <token>'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
